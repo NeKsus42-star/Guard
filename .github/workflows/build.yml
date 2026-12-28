@@ -1,0 +1,38 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Run unit tests
+        run: |
+          mkdir -p build/test
+          javac --release 8 -encoding UTF-8 -d build/test src/main/java/com/copyguard/root/ClipboardOps.java tests/ClipboardOpsTest.java
+          java -cp build/test com.copyguard.root.ClipboardOpsTest
+      - name: Build and verify APK
+        env:
+          KEY_ALIAS: copyguard-ci
+          KEY_PASS: changeit
+        run: |
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          export BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          export KEYSTORE="$RUNNER_TEMP/copyguard-ci.jks"
+          keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KEY_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -dname 'CN=CopyGuard CI, O=CopyGuard' -keyalg RSA -keysize 2048 -validity 3650 -storetype JKS -noprompt
+          bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CopyGuard-APK
+          path: build/CopyGuard.apk
+          if-no-files-found: error
